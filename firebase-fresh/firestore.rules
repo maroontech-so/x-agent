@@ -1,0 +1,29 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Posts collection
+    match /posts/{postId} {
+      allow read, write: if request.auth != null;
+    }
+    
+    // Engagement collection
+    match /engagement/{engagementId} {
+      allow read, write: if request.auth != null;
+    }
+    
+    // Daily stats collection
+    match /daily_stats/{date} {
+      allow read, write: if request.auth != null;
+    }
+    
+    // Schedules collection
+    match /schedules/{date} {
+      allow read, write: if request.auth != null;
+    }
+    
+    // Health collection
+    match /health/{document} {
+      allow read, write: if request.auth != null;
+    }
+  }
+}
