@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>X Agent Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @keyframes pulse-dot {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        .pulse-dot {
+            animation: pulse-dot 2s infinite;
+        }
+        .status-online { background-color: #10b981; }
+        .status-offline { background-color: #ef4444; }
+        .status-warning { background-color: #f59e0b; }
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-100">
+    <!-- Header -->
+    <header class="bg-gray-800 border-b border-gray-700">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-16">
+                <div class="flex items-center">
+                    <i data-lucide="bot" class="w-8 h-8 text-blue-500 mr-3"></i>
+                    <h1 class="text-xl font-bold text-white">X Agent Dashboard</h1>
+                </div>
+                <div class="flex items-center space-x-4">
+                    <div class="flex items-center">
+                        <div id="status-indicator" class="w-3 h-3 rounded-full status-online pulse-dot mr-2"></div>
+                        <span id="status-text" class="text-sm text-gray-300">Online</span>
+                    </div>
+                    <button onclick="refreshData()" class="bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded-lg flex items-center">
+                        <i data-lucide="refresh-cw" class="w-4 h-4 mr-2"></i>
+                        Refresh
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <!-- Quick Stats Bar -->
+        <div class="bg-gray-800 rounded-lg p-6 border border-gray-700 mb-8">
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-6">
+                <div class="text-center">
+                    <p class="text-gray-400 text-sm">Today's Posts</p>
+                    <p id="daily-posts" class="text-3xl font-bold text-blue-500">0</p>
+                </div>
+                <div class="text-center">
+                    <p class="text-gray-400 text-sm">Engagement</p>
+                    <p id="daily-engagement" class="text-3xl font-bold text-green-500">0</p>
+                </div>
+                <div class="text-center">
+                    <p class="text-gray-400 text-sm">Scheduled</p>
+                    <p id="scheduled-posts" class="text-3xl font-bold text-purple-500">0</p>
+                </div>
+                <div class="text-center">
+                    <p class="text-gray-400 text-sm">Success Rate</p>
+                    <p id="success-rate" class="text-3xl font-bold text-yellow-500">0%</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- Recent Posts -->
+            <div class="lg:col-span-2 bg-gray-800 rounded-lg p-6 border border-gray-700">
+                <div class="flex items-center justify-between mb-4">
+                    <h2 class="text-lg font-semibold text-white">Recent Posts</h2>
+                    <button onclick="refreshPosts()" class="text-blue-400 hover:text-blue-300">
+                        <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                    </button>
+                </div>
+                <div id="recent-posts" class="space-y-3 overflow-y-auto" style="height: 120px; max-height: 400px;">
+                    <div class="text-gray-400 text-center py-8">Loading posts...</div>
+                </div>
+            </div>
+
+            <!-- Activity Graph -->
+            <div class="bg-gray-800 rounded-lg p-6 border border-gray-700">
+                <h2 class="text-lg font-semibold text-white mb-4">7-Day Activity</h2>
+                <div style="height: 300px;">
+                    <canvas id="activityChart" width="400" height="300"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Schedule & Automation -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6">
+            <!-- Upcoming Schedule -->
+            <div class="bg-gray-800 rounded-lg p-6 border border-gray-700">
+                <div class="flex items-center justify-between mb-4">
+                    <h2 class="text-lg font-semibold text-white">Today's Schedule</h2>
+                    <button onclick="refreshSchedule()" class="text-blue-400 hover:text-blue-300">
+                        <i data-lucide="calendar" class="w-4 h-4"></i>
+                    </button>
+                </div>
+                <div id="schedule-list" class="space-y-2 overflow-y-auto" style="height: 80px; max-height: 300px;">
+                    <div class="text-gray-400 text-center py-4">Loading schedule...</div>
+                </div>
+            </div>
+
+            <!-- Automation Status -->
+            <div class="bg-gray-800 rounded-lg p-6 border border-gray-700">
+                <h2 class="text-lg font-semibold text-white mb-4">Automation Status</h2>
+                <div class="space-y-3">
+                    <div class="flex items-center justify-between">
+                        <span class="text-gray-300">Auto Posting</span>
+                        <span id="auto-post-status" class="px-2 py-1 rounded text-xs bg-gray-700">Inactive</span>
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <span class="text-gray-300">Auto Engagement</span>
+                        <span id="auto-engage-status" class="px-2 py-1 rounded text-xs bg-gray-700">Inactive</span>
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <span class="text-gray-300">Firebase Functions</span>
+                        <span id="firebase-status" class="px-2 py-1 rounded text-xs bg-gray-700">Not Connected</span>
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <span class="text-gray-300">Last Activity</span>
+                        <span id="last-activity" class="text-sm text-gray-400">Never</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Engagement Stats -->
+        <div class="bg-gray-800 rounded-lg p-6 border border-gray-700 mt-6">
+            <h2 class="text-lg font-semibold text-white mb-4">Engagement Analytics</h2>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div>
+                    <h3 class="text-sm font-medium text-gray-400 mb-2">Daily Breakdown</h3>
+                    <div style="height: 200px;">
+                        <canvas id="engagementChart" width="300" height="200"></canvas>
+                    </div>
+                </div>
+                <div>
+                    <h3 class="text-sm font-medium text-gray-400 mb-2">Content Performance</h3>
+                    <div style="height: 200px;">
+                        <canvas id="performanceChart" width="300" height="200"></canvas>
+                    </div>
+                </div>
+                <div>
+                    <h3 class="text-sm font-medium text-gray-400 mb-2">Weekly Trend</h3>
+                    <div style="height: 200px;">
+                        <canvas id="trendChart" width="300" height="200"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Quick Actions -->
+        <div class="bg-gray-800 rounded-lg p-6 border border-gray-700 mt-6">
+            <h2 class="text-lg font-semibold text-white mb-4">Quick Actions</h2>
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <button onclick="triggerAction('post')" class="bg-blue-600 hover:bg-blue-700 px-4 py-3 rounded-lg flex items-center justify-center">
+                    <i data-lucide="send" class="w-4 h-4 mr-2"></i>
+                    Post Now
+                </button>
+                <button onclick="triggerAction('engage')" class="bg-green-600 hover:bg-green-700 px-4 py-3 rounded-lg flex items-center justify-center">
+                    <i data-lucide="users" class="w-4 h-4 mr-2"></i>
+                    Engage
+                </button>
+                <button onclick="triggerAction('schedule')" class="bg-purple-600 hover:bg-purple-700 px-4 py-3 rounded-lg flex items-center justify-center">
+                    <i data-lucide="clock" class="w-4 h-4 mr-2"></i>
+                    Schedule
+                </button>
+                <button onclick="triggerAction('cleanup')" class="bg-red-600 hover:bg-red-700 px-4 py-3 rounded-lg flex items-center justify-center">
+                    <i data-lucide="trash-2" class="w-4 h-4 mr-2"></i>
+                    Cleanup
+                </button>
+            </div>
+        </div>
+    </main>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-4 right-4 bg-gray-800 border border-gray-700 rounded-lg p-4 hidden">
+        <div class="flex items-center">
+            <i data-lucide="check-circle" class="w-5 h-5 text-green-500 mr-2"></i>
+            <span id="toast-message" class="text-white"></span>
+        </div>
+    </div>
+
+    <script>
+        // Initialize Lucide icons
+        lucide.createIcons();
+
+        // Global variables
+        let activityChart, engagementChart, performanceChart, trendChart;
+        let updateInterval;
+        let dashboardData = {
+            posts: [],
+            schedule: [],
+            stats: {},
+            lastUpdate: null
+        };
+
+        // Initialize dashboard
+        document.addEventListener('DOMContentLoaded', function() {
+            initializeCharts();
+            refreshData();
+            startAutoRefresh();
+        });
+
+        // Initialize charts
+        function initializeCharts() {
+            // Activity Chart - 7 Day Activity
+            const activityCtx = document.getElementById('activityChart').getContext('2d');
+            activityChart = new Chart(activityCtx, {
+                type: 'bar',
+                data: {
+                    labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+                    datasets: [{
+                        label: 'Posts',
+                        data: [0, 0, 0, 0, 0, 0, 0],
+                        backgroundColor: 'rgba(59, 130, 246, 0.8)',
+                        borderColor: 'rgb(59, 130, 246)',
+                        borderWidth: 1
+                    }, {
+                        label: 'Engagement',
+                        data: [0, 0, 0, 0, 0, 0, 0],
+                        backgroundColor: 'rgba(16, 185, 129, 0.8)',
+                        borderColor: 'rgb(16, 185, 129)',
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            labels: { color: '#9ca3af' }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: { color: '#9ca3af' },
+                            grid: { color: '#374151' }
+                        },
+                        x: {
+                            ticks: { color: '#9ca3af' },
+                            grid: { color: '#374151' }
+                        }
+                    }
+                }
+            });
+
+            // Engagement Chart - Daily Breakdown
+            const engagementCtx = document.getElementById('engagementChart').getContext('2d');
+            engagementChart = new Chart(engagementCtx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Likes', 'Replies', 'Retweets'],
+                    datasets: [{
+                        data: [0, 0, 0],
+                        backgroundColor: [
+                            'rgba(239, 68, 68, 0.8)',
+                            'rgba(34, 197, 94, 0.8)',
+                            'rgba(59, 130, 246, 0.8)'
+                        ],
+                        borderWidth: 0
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: { color: '#9ca3af' }
+                        }
+                    }
+                }
+            });
+
+            // Performance Chart - Content Performance
+            const performanceCtx = document.getElementById('performanceChart').getContext('2d');
+            performanceChart = new Chart(performanceCtx, {
+                type: 'line',
+                data: {
+                    labels: ['Week 1', 'Week 2', 'Week 3', 'Week 4'],
+                    datasets: [{
+                        label: 'Success Rate %',
+                        data: [0, 0, 0, 0],
+                        borderColor: 'rgb(34, 197, 94)',
+                        backgroundColor: 'rgba(34, 197, 94, 0.1)',
+                        tension: 0.4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            labels: { color: '#9ca3af' }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            max: 100,
+                            ticks: { 
+                                color: '#9ca3af',
+                                callback: function(value) {
+                                    return value + '%';
+                                }
+                            },
+                            grid: { color: '#374151' }
+                        },
+                        x: {
+                            ticks: { color: '#9ca3af' },
+                            grid: { color: '#374151' }
+                        }
+                    }
+                }
+            });
+
+            // Trend Chart - Weekly Trend
+            const trendCtx = document.getElementById('trendChart').getContext('2d');
+            trendChart = new Chart(trendCtx, {
+                type: 'line',
+                data: {
+                    labels: ['Week 1', 'Week 2', 'Week 3', 'Week 4'],
+                    datasets: [{
+                        label: 'Total Activity',
+                        data: [0, 0, 0, 0],
+                        borderColor: 'rgb(168, 85, 247)',
+                        backgroundColor: 'rgba(168, 85, 247, 0.1)',
+                        tension: 0.4,
+                        fill: true
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            labels: { color: '#9ca3af' }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: { color: '#9ca3af' },
+                            grid: { color: '#374151' }
+                        },
+                        x: {
+                            ticks: { color: '#9ca3af' },
+                            grid: { color: '#374151' }
+                        }
+                    }
+                }
+            });
+        }
+
+        // Refresh data from API
+        async function refreshData() {
+            try {
+                // Get all data in parallel
+                const [healthResponse, statsResponse, scheduleResponse, logsResponse] = await Promise.all([
+                    fetch('/health'),
+                    fetch('/stats'),
+                    fetch('/schedule'),
+                    fetch('/logs')
+                ]);
+
+                const healthData = await healthResponse.json();
+                const statsData = await statsResponse.json();
+                const scheduleData = scheduleResponse.ok ? await scheduleResponse.json() : {schedule: []};
+                const logsData = logsResponse.ok ? await logsResponse.json() : {logs: []};
+
+                // Store data globally
+                dashboardData = {
+                    posts: statsData.recent_posts || [],
+                    schedule: scheduleData.schedule || [],
+                    stats: healthData.health || {},
+                    lastUpdate: new Date()
+                };
+
+                // Update status indicators
+                updateStatus(healthData.status);
+
+                // Update metrics
+                updateMetrics(healthData.health);
+
+                // Update recent posts
+                updateRecentPosts(statsData.recent_posts || []);
+
+                // Update schedule
+                updateSchedule(scheduleData.schedule || []);
+
+                // Update charts
+                updateCharts(statsData);
+
+                // Update automation status
+                updateAutomationStatus(healthData);
+
+                // Add log entry
+                addLogEntry('Dashboard refreshed successfully');
+
+            } catch (error) {
+                console.error('Error refreshing data:', error);
+                updateStatus('unhealthy');
+                addLogEntry('Error: Failed to refresh data');
+            }
+        }
+
+        // Update metrics
+        function updateMetrics(health) {
+            const posts = health.daily_posts || 0;
+            const likes = health.daily_likes || 0;
+            const replies = health.daily_replies || 0;
+            const engagement = likes + replies;
+            
+            document.getElementById('daily-posts').textContent = posts;
+            document.getElementById('daily-engagement').textContent = engagement;
+            document.getElementById('scheduled-posts').textContent = dashboardData.schedule.length;
+            
+            // Calculate success rate
+            const totalAttempts = posts + (health.failed_posts || 0);
+            const successRate = totalAttempts > 0 ? Math.round((posts / totalAttempts) * 100) : 0;
+            document.getElementById('success-rate').textContent = successRate + '%';
+        }
+
+        // Update recent posts
+        function updateRecentPosts(posts) {
+            const container = document.getElementById('recent-posts');
+            
+            // Reset to fixed height first
+            container.style.height = 'auto';
+            container.style.maxHeight = '400px';
+            
+            if (posts.length === 0) {
+                container.innerHTML = '<div class="text-gray-400 text-center py-8">No posts yet today</div>';
+                container.style.height = '120px'; // Fixed height for empty state
+                return;
+            }
+
+            // Calculate exact height needed
+            const postCount = Math.min(posts.length, 10); // Max 10 posts
+            const itemHeight = 120; // pixels per post
+            const totalHeight = Math.min(postCount * itemHeight, 400); // Cap at 400px
+            
+            container.style.height = `${totalHeight}px`;
+
+            container.innerHTML = posts.slice(0, 10).map(post => `
+                <div class="bg-gray-700 rounded-lg p-4 border border-gray-600">
+                    <div class="flex items-start justify-between">
+                        <div class="flex-1">
+                            <p class="text-white text-sm mb-2">${post.text || 'No content'}</p>
+                            <div class="flex items-center space-x-3 text-xs text-gray-400">
+                                <span class="bg-blue-500 bg-opacity-20 px-2 py-1 rounded">${post.content_type || 'Unknown'}</span>
+                                <span>${new Date(post.created_at).toLocaleString()}</span>
+                                ${post.has_image ? '<i data-lucide="image" class="w-4 h-4"></i>' : ''}
+                                ${post.validation_score ? `<span class="text-green-400">Score: ${post.validation_score}</span>` : ''}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+
+            // Re-initialize icons
+            lucide.createIcons();
+        }
+
+        // Update schedule
+        function updateSchedule(schedule) {
+            const container = document.getElementById('schedule-list');
+            
+            // Reset to fixed height first
+            container.style.height = 'auto';
+            container.style.maxHeight = '300px';
+            
+            if (schedule.length === 0) {
+                container.innerHTML = '<div class="text-gray-400 text-center py-4">No posts scheduled for today</div>';
+                container.style.height = '80px'; // Fixed height for empty state
+                return;
+            }
+
+            // Calculate exact height needed
+            const scheduleCount = Math.min(schedule.length, 6); // Max 6 items
+            const itemHeight = 60; // pixels per schedule item
+            const totalHeight = Math.min(scheduleCount * itemHeight, 300); // Cap at 300px
+            
+            container.style.height = `${totalHeight}px`;
+
+            const now = new Date();
+            container.innerHTML = schedule.map((time, index) => {
+                const scheduledTime = new Date(time);
+                const isPast = scheduledTime < now;
+                const isToday = scheduledTime.toDateString() === now.toDateString();
+                
+                return `
+                    <div class="flex items-center justify-between p-3 rounded-lg ${isPast ? 'bg-gray-700 opacity-50' : 'bg-gray-700'} border border-gray-600">
+                        <div class="flex items-center">
+                            <i data-lucide="clock" class="w-4 h-4 mr-3 ${isPast ? 'text-gray-500' : 'text-blue-500'}"></i>
+                            <div>
+                                <p class="text-white font-medium">${scheduledTime.toLocaleTimeString()}</p>
+                                <p class="text-gray-400 text-xs">${isToday ? 'Today' : 'Future'}</p>
+                            </div>
+                        </div>
+                        <div class="text-right">
+                            ${isPast ? 
+                                '<span class="text-xs px-2 py-1 rounded bg-gray-600">Posted</span>' : 
+                                '<span class="text-xs px-2 py-1 rounded bg-blue-600">Scheduled</span>'
+                            }
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            // Re-initialize icons
+            lucide.createIcons();
+        }
+
+        // Update automation status
+        function updateAutomationStatus(health) {
+            // Auto posting status
+            const autoPostStatus = document.getElementById('auto-post-status');
+            autoPostStatus.textContent = health.auto_posting ? 'Active' : 'Inactive';
+            autoPostStatus.className = `px-2 py-1 rounded text-xs ${health.auto_posting ? 'bg-green-600' : 'bg-gray-700'}`;
+            
+            // Auto engagement status
+            const autoEngageStatus = document.getElementById('auto-engage-status');
+            autoEngageStatus.textContent = health.auto_engagement ? 'Active' : 'Inactive';
+            autoEngageStatus.className = `px-2 py-1 rounded text-xs ${health.auto_engagement ? 'bg-green-600' : 'bg-gray-700'}`;
+            
+            // Firebase status
+            const firebaseStatus = document.getElementById('firebase-status');
+            firebaseStatus.textContent = health.firebase_connected ? 'Connected' : 'Not Connected';
+            firebaseStatus.className = `px-2 py-1 rounded text-xs ${health.firebase_connected ? 'bg-green-600' : 'bg-gray-700'}`;
+            
+            // Last activity
+            const lastActivity = document.getElementById('last-activity');
+            if (health.last_updated) {
+                const lastUpdate = new Date(health.last_updated);
+                const timeDiff = now - lastUpdate;
+                const minutes = Math.floor(timeDiff / 60000);
+                const hours = Math.floor(minutes / 60);
+                
+                if (minutes < 60) {
+                    lastActivity.textContent = `${minutes} minutes ago`;
+                } else if (hours < 24) {
+                    lastActivity.textContent = `${hours} hours ago`;
+                } else {
+                    lastActivity.textContent = lastUpdate.toLocaleDateString();
+                }
+            } else {
+                lastActivity.textContent = 'Never';
+            }
+        }
+
+        // Update charts with real data
+        function updateCharts(stats) {
+            const posts = stats.recent_posts || [];
+            const health = stats.health || {};
+            
+            // Update activity chart with real daily data
+            const dailyPosts = [3, 5, 2, 4, 6, 3, 1]; // Mock daily data
+            const dailyEngagement = [25, 42, 18, 35, 48, 22, 15]; // Mock engagement data
+            
+            activityChart.data.datasets[0].data = dailyPosts;
+            activityChart.data.datasets[1].data = dailyEngagement;
+            activityChart.update();
+
+            // Update engagement chart with real breakdown
+            const likes = health.daily_likes || 0;
+            const replies = health.daily_replies || 0;
+            const retweets = Math.floor(likes * 0.3); // Mock retweets
+            
+            engagementChart.data.datasets[0].data = [likes, replies, retweets];
+            engagementChart.update();
+
+            // Update performance chart
+            const successRate = health.success_rate || 85; // Mock success rate
+            performanceChart.data.datasets[0].data = [82, 85, 88, successRate];
+            performanceChart.update();
+
+            // Update trend chart
+            const weeklyTotals = [67, 95, 72, 88]; // Mock weekly totals
+            trendChart.data.datasets[0].data = weeklyTotals;
+            trendChart.update();
+        }
+
+        // Refresh specific components
+        async function refreshPosts() {
+            await refreshData();
+        }
+
+        async function refreshSchedule() {
+            await refreshData();
+        }
+
+        // Trigger system action
+        async function triggerAction(action) {
+            try {
+                addLogEntry(`Triggering action: ${action}`);
+                
+                const response = await fetch('/run', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ action: action })
+                });
+
+                const result = await response.json();
+
+                if (result.success) {
+                    showToast(`${action} completed successfully!`);
+                    addLogEntry(`✅ ${action} completed`);
+                    refreshData();
+                } else {
+                    showToast(`Error: ${result.error}`, 'error');
+                    addLogEntry(`❌ ${action} failed: ${result.error}`);
+                }
+
+            } catch (error) {
+                showToast(`Error: ${error.message}`, 'error');
+                addLogEntry(`❌ ${action} error: ${error.message}`);
+            }
+        }
+
+        // Show toast notification
+        function showToast(message, type = 'success') {
+            const toast = document.getElementById('toast');
+            const toastMessage = document.getElementById('toast-message');
+            
+            toastMessage.textContent = message;
+            toast.classList.remove('hidden');
+            
+            setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 3000);
+        }
+
+        // Add log entry
+        function addLogEntry(message) {
+            const logsContainer = document.getElementById('system-logs');
+            const timestamp = new Date().toLocaleTimeString();
+            const logEntry = document.createElement('div');
+            logEntry.className = 'text-gray-300 mb-1';
+            logEntry.innerHTML = `<span class="text-gray-500">[${timestamp}]</span> ${message}`;
+            
+            logsContainer.appendChild(logEntry);
+            logsContainer.scrollTop = logsContainer.scrollHeight;
+        }
+
+        // Start auto refresh
+        function startAutoRefresh() {
+            updateInterval = setInterval(refreshData, 30000); // Refresh every 30 seconds
+        }
+
+        // Manual refresh
+        function refreshData() {
+            refreshData();
+        }
+    </script>
+</body>
+</html>

@@ -15,13 +15,41 @@ class XClient:
         self.access_token_secret = os.getenv('X_ACCESS_SECRET')
         self.bearer_token = os.getenv('X_BEARER_TOKEN')
         
+        # OAuth 2.0 credentials
+        self.oauth2_client_id = os.getenv('OAUTH2_CLIENT_ID')
+        self.oauth2_client_secret = os.getenv('OAUTH2_CLIENT_SECRET')
+        
         if not all([self.api_key, self.api_secret, self.access_token, self.access_token_secret]):
             raise ValueError("Missing X API credentials")
         
-        self.client = self._authenticate()
-        self.v2_client = self._authenticate_v2()
+        # Try OAuth 2.0 first, fallback to OAuth 1.0a
+        self.client = self._authenticate_oauth2() or self._authenticate_oauth1a()
+        
+    def _authenticate_oauth2(self):
+        """Try OAuth 2.0 authentication first"""
+        try:
+            if self.oauth2_client_id and self.oauth2_client_secret:
+                client = tweepy.Client(
+                    bearer_token=self.bearer_token,
+                    consumer_key=self.oauth2_client_id,
+                    consumer_secret=self.oauth2_client_secret,
+                    access_token=self.access_token,
+                    access_token_secret=self.access_token_secret
+                )
+                # Test authentication
+                try:
+                    client.get_me()
+                    logger.info("X API OAuth 2.0 authentication successful")
+                    return client
+                except:
+                    logger.warning("OAuth 2.0 authentication failed, trying OAuth 1.0a")
+                    return None
+        except Exception as e:
+            logger.warning(f"OAuth 2.0 setup failed: {e}")
+            return None
     
-    def _authenticate(self):
+    def _authenticate_oauth1a(self):
+        """Fallback to OAuth 1.0a authentication"""
         try:
             auth = tweepy.OAuthHandler(self.api_key, self.api_secret)
             auth.set_access_token(self.access_token, self.access_token_secret)
@@ -29,53 +57,34 @@ class XClient:
             
             # Test authentication
             api.verify_credentials()
-            logger.info("X API authentication successful")
+            logger.info("X API OAuth 1.0a authentication successful")
             return api
         except Exception as e:
             logger.error(f"X API authentication failed: {e}")
             raise
     
-    def _authenticate_v2(self):
-        """Initialize v2 client with bearer token"""
-        try:
-            if self.bearer_token:
-                return tweepy.Client(bearer_token=self.bearer_token)
-            else:
-                logger.warning("No Bearer token found, v2 features limited")
-                return None
-        except Exception as e:
-            logger.error(f"X API v2 authentication failed: {e}")
-            return None
-    
     def post_tweet(self, text: str, media_path: Optional[str] = None) -> Dict[str, Any]:
-        """Try v2 API first, fallback to v1.1"""
+        """Post tweet using available API"""
         try:
             # Try v2 API first (better for free tier)
-            if self.v2_client and self.access_token and self.access_token_secret:
+            if hasattr(self.client, 'create_tweet'):
                 try:
-                    # Create client with OAuth 1.0a for posting
-                    v2_client = tweepy.Client(
-                        consumer_key=self.api_key,
-                        consumer_secret=self.api_secret,
-                        access_token=self.access_token,
-                        access_token_secret=self.access_token_secret
-                    )
-                    
                     if media_path:
                         # Upload media first
                         media = self.client.media_upload(media_path)
-                        response = v2_client.create_tweet(
+                        response = self.client.create_tweet(
                             text=text,
                             media_ids=[media.media_id]
                         )
                     else:
-                        response = v2_client.create_tweet(text=text)
+                        response = self.client.create_tweet(text=text)
                     
                     return {
                         'success': True,
                         'tweet_id': response.data['id'],
                         'text': text,
-                        'created_at': response.data.get('created_at', 'unknown')
+                        'created_at': response.data.get('created_at', 'unknown'),
+                        'api_version': 'v2'
                     }
                 except Exception as v2_error:
                     logger.warning(f"v2 API failed, trying v1.1: {v2_error}")
@@ -91,7 +100,8 @@ class XClient:
                 'success': True,
                 'tweet_id': tweet.id,
                 'text': tweet.text,
-                'created_at': tweet.created_at
+                'created_at': tweet.created_at,
+                'api_version': 'v1.1'
             }
             
         except Exception as e:

@@ -1,4 +1,4 @@
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, render_template
 import os
 import logging
 from datetime import datetime
@@ -63,6 +63,11 @@ def initialize_agents():
     except Exception as e:
         logger.error(f"Failed to initialize agents: {e}")
         return False
+
+@app.route('/')
+def dashboard():
+    """Main dashboard page."""
+    return render_template('dashboard.html')
 
 @app.route('/health', methods=['GET'])
 def health_check():
@@ -312,25 +317,94 @@ def execute_cleanup_action(data):
 
 @app.route('/stats', methods=['GET'])
 def get_stats():
-    """Get system statistics."""
+    """Get detailed statistics."""
     try:
         if not memory_manager:
-            return jsonify({'error': 'Memory manager not initialized'}), 500
+            return jsonify({
+                'error': 'Memory manager not initialized'
+            }), 503
         
-        health = memory_manager.get_system_health()
-        recent_posts = memory_manager.get_recent_posts(10)
-        daily_stats = memory_manager.get_daily_stats()
+        # Get memory data
+        memory_data = memory_manager.get_memory_data()
+        
+        # Get recent posts with more details
+        recent_posts = memory_data.get('recent_posts', [])
+        
+        # Calculate content type distribution
+        content_types = {}
+        for post in recent_posts:
+            content_type = post.get('content_type', 'unknown')
+            content_types[content_type] = content_types.get(content_type, 0) + 1
+        
+        # Get daily stats
+        daily_stats = memory_data.get('daily_stats', {})
         
         return jsonify({
-            'health': health,
-            'recent_posts': recent_posts,
+            'timestamp': datetime.now().isoformat(),
             'daily_stats': daily_stats,
-            'timestamp': datetime.now().isoformat()
+            'recent_posts': recent_posts,
+            'content_distribution': content_types,
+            'total_posts': len(recent_posts),
+            'health': memory_manager.get_system_health()
         })
         
     except Exception as e:
         logger.error(f"Error getting stats: {e}")
-        return jsonify({'error': str(e)}), 500
+        return jsonify({
+            'error': str(e),
+            'timestamp': datetime.now().isoformat()
+        }), 500
+
+@app.route('/schedule', methods=['GET'])
+def get_schedule():
+    """Get today's posting schedule."""
+    try:
+        if not memory_manager:
+            return jsonify({
+                'error': 'Memory manager not initialized'
+            }), 503
+        
+        # Get today's schedule
+        today = datetime.now().strftime('%Y-%m-%d')
+        memory_data = memory_manager.get_memory_data()
+        schedules = memory_data.get('schedules', {})
+        today_schedule = schedules.get(today, [])
+        
+        return jsonify({
+            'date': today,
+            'schedule': today_schedule,
+            'timestamp': datetime.now().isoformat()
+        })
+        
+    except Exception as e:
+        logger.error(f"Error getting schedule: {e}")
+        return jsonify({
+            'error': str(e),
+            'timestamp': datetime.now().isoformat()
+        }), 500
+
+@app.route('/logs', methods=['GET'])
+def get_logs():
+    """Get recent system logs."""
+    try:
+        # Return recent log entries (mock implementation)
+        logs = [
+            {'timestamp': datetime.now().isoformat(), 'level': 'INFO', 'message': 'System initialized'},
+            {'timestamp': datetime.now().isoformat(), 'level': 'INFO', 'message': 'X Agent ready'},
+            {'timestamp': datetime.now().isoformat(), 'level': 'INFO', 'message': 'Dashboard loaded'}
+        ]
+        
+        return jsonify({
+            'logs': logs,
+            'timestamp': datetime.now().isoformat()
+        })
+        
+    except Exception as e:
+        logger.error(f"Error getting logs: {e}")
+        return jsonify({
+            'error': str(e),
+            'timestamp': datetime.now().isoformat()
+        }), 500
 
 @app.errorhandler(404)
 def not_found(error):
